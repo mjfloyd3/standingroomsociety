@@ -1,12 +1,15 @@
-// The board ("what can I get into, and by when?") and the plan view.
+// The board ("what can I get into, and by when?") and the plan.
 // Depends on time.js, access.js, plan.js and report-stats.js, plus esc(),
 // linkify(), parseOffer(), selectShow() and the shows list from app.js (all
 // used at call time, so load order only matters for initPlanner() being
 // called after app.js has defined them).
+//
+// Layout (see the "Board" block in styles.css): controls on the left, the
+// board in the middle, and a plan column that appears on wide screens once
+// something has been added. Narrower screens use the Plan tab instead.
 const VIEWS = ['shows', 'board', 'plan'];
 const PREFS_KEY = 'srs-board-prefs-v1';
-const BUDGETS = [[0, 'Any price'], [30, 'Up to $30'], [40, 'Up to $40'], [50, 'Up to $50'], [60, 'Up to $60'], [80, 'Up to $80']];
-const WILL_TYPES = ['lottery', 'rush', 'standing_room', 'promo'];
+const ANY_PRICE_STEP = 105;   // the slider's top stop means "any price"
 
 const prefs = {
   dayOffset: 0, budget: 0, party: 1,
@@ -15,7 +18,9 @@ const prefs = {
 };
 let boardRows = new Map();   // key -> row, from the last render, for "Add to plan"
 
-const boardView = document.getElementById('boardView');
+const shell = document.getElementById('plannerShell');
+const shellGrid = document.getElementById('shellGrid');
+const boardMain = document.getElementById('boardMain');
 const planView = document.getElementById('planView');
 
 function loadPrefs(){
@@ -24,6 +29,7 @@ function loadPrefs(){
     if (!saved) return;
     Object.assign(prefs, saved, { will: { ...prefs.will, ...(saved.will || {}) } });
     if (!(prefs.dayOffset >= 0 && prefs.dayOffset <= 6)) prefs.dayOffset = 0;
+    if (!(prefs.party >= 1 && prefs.party <= 4)) prefs.party = 1;
   } catch { /* defaults */ }
 }
 function savePrefs(){
@@ -140,6 +146,8 @@ function buildBoard(dateStr, now){
       }
     }
   }
+  // Lotteries already entered move to "Waiting on results".
+  out.enter = out.enter.filter(r => (planItemFor(r.key)?.status || 'planned') === 'planned');
   out.enter.sort((a, b) => a.sort - b.sort);
   out.same.sort((a, b) => a.sort - b.sort);
   out.more.sort((a, b) => sortKey(a.show).localeCompare(sortKey(b.show)));
@@ -152,46 +160,93 @@ function freshChip(fr){
   return `<span class="chip-note${cls}">${esc(fr.label)}</span>`;
 }
 
-function typeBubble(type){
+function typeChip(type){
   const m = TYPE_META[type];
-  return `<span class="brow__icon brow__icon--${m.css}" aria-hidden="true"><i class="bi ${m.icon}"></i></span>`;
+  return `<span class="tchip tchip--${m.css}"><i class="bi ${m.icon}" aria-hidden="true"></i>${esc(m.label)}</span>`;
+}
+
+// For a same-day row: the earliest lottery on the same day that has no
+// backup yet, so "Add as backup" can link to it.
+function backupParentFor(row){
+  if (row.rule.type === 'lottery') return null;
+  return plan
+    .filter(p => p.type === 'lottery' && p.date === row.dateStr && p.status !== 'won' && !plan.some(c => c.backupFor === p.id))
+    .sort((a, b) => Math.min(...a.steps.map(s => s.at)) - Math.min(...b.steps.map(s => s.at)))[0] || null;
+}
+
+function planButtonHtml(row){
+  const item = planItemFor(row.key);
+  const label = `${esc(row.show.title)} ${esc(row.rule.label)}`;
+  if (item) {
+    return `<button type="button" class="btn-plan is-added" data-plan="${esc(row.key)}" data-focus-id="p-${esc(row.key)}" aria-pressed="true"><i class="bi bi-check-lg" aria-hidden="true"></i>In plan<span class="visually-hidden"> ${label}, remove</span></button>`;
+  }
+  const parent = backupParentFor(row);
+  const text = parent ? 'Add as backup' : 'Add to plan';
+  return `<button type="button" class="btn-plan" data-plan="${esc(row.key)}" data-focus-id="p-${esc(row.key)}" aria-pressed="false"><i class="bi bi-plus-lg" aria-hidden="true"></i>${text}<span class="visually-hidden"> ${label}${parent ? ', for ' + esc(parent.title) : ''}</span></button>`;
 }
 
 function rowHtml(row, now){
   const { show, rule } = row;
-  const m = TYPE_META[rule.type];
-  const inPlan = Boolean(planItemFor(row.key));
+  const item = planItemFor(row.key);
   const elig = eligibilityText(rule);
   const limit = rule.ticketLimit ? `Limit ${rule.ticketLimit}` : '';
   const extra = [effortOf(rule), elig, limit].filter(Boolean).map(esc).join(' · ');
+  const left = row.targetMs != null ? row.targetMs - now : null;
+  const soon = row.state === 'open' && left !== null && left < 3600000;
   const countdown = row.targetMs != null
-    ? `<span class="cd" data-target="${row.targetMs}" aria-hidden="true">${fmtCountdown(row.targetMs - now)}</span>` : '';
+    ? `<span class="cd${left < 3600000 ? ' cd--soon' : ''}" data-target="${row.targetMs}" aria-hidden="true">${fmtCountdown(left)}</span>` : '<span class="cd cd--none" aria-hidden="true">Open</span>';
   const stateChip = row.state === 'open'
     ? '<span class="chip-note chip-note--open">Open now</span>'
     : '<span class="chip-note chip-note--pending">Not open yet</span>';
   const abs = row.shownAt != null
-    ? `<span class="brow__abs">${row.state === 'upcoming' ? 'Opens' : row.closesMs != null ? 'Closes' : 'Curtain'} ${esc(fmtWhen(row.shownAt))} ET</span>` : '';
+    ? `${row.state === 'upcoming' ? 'Opens' : row.closesMs != null ? 'Closes' : 'Curtain'} ${esc(fmtWhen(row.shownAt))} ET` : '';
+  const entered = item && rule.type === 'lottery'
+    ? `<button type="button" class="btn-plan btn-plan--quiet" data-status="entered" data-id="${esc(item.id)}" data-focus-id="e-${esc(item.id)}" aria-pressed="false">I entered</button>` : '';
   return `
-    <li class="brow brow--${m.css}" data-key="${esc(row.key)}">
-      <div class="brow__type">${typeBubble(rule.type)}<span class="brow__typetext"><span class="brow__typename">${esc(m.label)}</span><span class="brow__rulelabel">${esc(rule.label)}</span></span></div>
+    <li class="brow brow--${TYPE_META[rule.type].css}${soon ? ' brow--soon' : ''}" data-key="${esc(row.key)}">
+      <div class="brow__clock">
+        <span class="brow__state">${stateChip}<span class="chip-note chip-note--soon">Under 1 hour</span></span>
+        ${countdown}
+        <span class="brow__verb">${row.targetMs != null ? esc(row.verb) : 'No deadline'}</span>
+        <span class="brow__abs">${abs}</span>
+      </div>
       <div class="brow__show">
         <button type="button" class="brow__title" data-show="${esc(showId(show))}" data-focus-id="t-${esc(row.key)}">${esc(show.title)}</button>
         <span class="brow__meta">${esc(show.theater)}${row.curtain ? ` · ${esc(row.curtain.label)} show` : ''}</span>
-      </div>
-      <div class="brow__price">
-        <strong>${rule.price ? esc(priceText(rule.price.low, rule.price.high)) : '<span class="brow__noprice">Price not listed</span>'}</strong>
+        <span class="brow__tags">${typeChip(rule.type)}<span class="brow__rulelabel">${esc(rule.label)}</span></span>
         <span class="brow__extra">${extra}</span>
+        <span class="brow__trust">${freshChip(row.fr)}${reportStatsInline(show.slug, rule.type)}</span>
       </div>
+      <div class="brow__price brow__price--${TYPE_META[rule.type].css}">
+        ${rule.price ? `<strong>${esc(priceText(rule.price.low, rule.price.high))}</strong>` : '<span class="brow__noprice">Price not listed</span>'}
+      </div>
+      <div class="brow__actions">${planButtonHtml(row)}${entered}</div>
+    </li>`;
+}
+
+// Lotteries the visitor has entered, waiting on the draw. Only ever built
+// from the plan, since the site can't know what anyone entered otherwise.
+function waitRowHtml(item, now){
+  const results = item.steps.find(s => s.key === 'results');
+  const left = results ? results.at - now : null;
+  return `
+    <li class="brow brow--lottery brow--wait" data-id="${esc(item.id)}">
       <div class="brow__clock">
-        <span class="brow__state">${stateChip}</span>
-        <span class="brow__count"><span class="brow__verb">${row.targetMs != null ? esc(row.verb) : ''}</span> ${countdown}</span>
-        ${abs}
+        <span class="brow__state"><span class="chip-note chip-note--pending">Pending</span></span>
+        ${left !== null && left > 0 ? `<span class="cd" data-target="${results.at}" aria-hidden="true">${fmtCountdown(left)}</span>` : '<span class="cd cd--none" aria-hidden="true">Due</span>'}
+        <span class="brow__verb">${left !== null && left > 0 ? 'Results in' : results ? 'Results were due' : 'Results time not listed'}</span>
+        <span class="brow__abs">${results ? esc(fmtWhen(results.at)) + ' ET' : ''}</span>
       </div>
-      <div class="brow__trust">${freshChip(row.fr)}${reportStatsInline(show.slug, rule.type)}</div>
+      <div class="brow__show">
+        <button type="button" class="brow__title" data-show="${esc(item.slug)}" data-focus-id="wt-${esc(item.id)}">${esc(item.title)}</button>
+        <span class="brow__meta">${esc(item.theater)} · ${esc(fmtDay(item.date))}${item.curtainLabel ? ' ' + esc(item.curtainLabel) : ''}</span>
+        <span class="brow__tags">${typeChip('lottery')}<span class="brow__rulelabel">You entered</span></span>
+        ${item.sample ? '<span class="brow__trust"><span class="chip-note chip-note--sample">Sample data</span></span>' : ''}
+      </div>
+      <div class="brow__price brow__price--lottery">${item.priceText ? `<strong>${esc(item.priceText)}</strong>` : ''}</div>
       <div class="brow__actions">
-        <button type="button" class="btn-plan${inPlan ? ' is-added' : ''}" data-plan="${esc(row.key)}" data-focus-id="p-${esc(row.key)}" aria-pressed="${inPlan}">
-          <i class="bi ${inPlan ? 'bi-check-lg' : 'bi-plus-lg'}" aria-hidden="true"></i>${inPlan ? 'In plan' : 'Add to plan'}<span class="visually-hidden"> ${esc(show.title)} ${esc(rule.label)}${inPlan ? ', remove' : ''}</span>
-        </button>
+        <button type="button" class="btn-plan" data-status="won" data-id="${esc(item.id)}" data-focus-id="w-${esc(item.id)}" aria-pressed="false">I won</button>
+        <button type="button" class="btn-plan btn-plan--quiet" data-status="lost" data-id="${esc(item.id)}" data-focus-id="l-${esc(item.id)}" aria-pressed="false">Didn't win</button>
       </div>
     </li>`;
 }
@@ -223,42 +278,81 @@ function moreItemHtml(it){
     </div></li>`;
 }
 
-function laneHtml(title, note, rows, now){
-  if (!rows.length) return '';
+function laneHtml(title, note, itemsHtml, count){
+  if (!count) return '';
   return `
     <section class="lane" aria-label="${esc(title)}">
-      <h2 class="group-title">${esc(title)} <span class="lane__count">${rows.length}</span></h2>
-      <p class="lane__note">${esc(note)}</p>
-      <ul class="board">${rows.map(r => rowHtml(r, now)).join('')}</ul>
+      <div class="lane__head">
+        <h3 class="group-title">${esc(title)} <span class="lane__count">${count}</span></h3>
+        <p class="lane__note">${esc(note)}</p>
+      </div>
+      <ul class="board">${itemsHtml}</ul>
     </section>`;
+}
+
+function renderDays(){
+  const box = document.getElementById('pbDays');
+  const today = nyTodayStr();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  box.innerHTML = days.map((d, i) => {
+    const [, m, dd] = d.split('-').map(Number);
+    const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : weekdayOf(d);
+    return `<button type="button" data-day="${i}" aria-pressed="${prefs.dayOffset === i}"><span class="day__name">${esc(name)}</span><span class="day__date">${weekdayOf(d)} ${m}/${dd}</span></button>`;
+  }).join('');
+}
+
+function syncPlannerForm(){
+  renderDays();
+  const range = document.getElementById('pbBudget');
+  range.value = String(prefs.budget || ANY_PRICE_STEP);
+  document.getElementById('pbBudgetOut').textContent = prefs.budget ? `$${prefs.budget}` : 'Any price';
+  document.querySelectorAll('#pbParty [data-party]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.party) === prefs.party)));
+  document.querySelectorAll('[data-will]').forEach(b => b.setAttribute('aria-pressed', String(prefs.will[b.dataset.will])));
+  document.getElementById('pbStudent').setAttribute('aria-pressed', String(prefs.student));
+  document.getElementById('pbYouth').setAttribute('aria-pressed', String(prefs.youth));
+}
+
+function dayWord(dateStr){
+  const diff = daysBetween(nyTodayStr(), dateStr);
+  return diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : weekdayOf(dateStr);
 }
 
 function renderBoard(){
   const lanes = document.getElementById('boardLanes');
   const note = document.getElementById('boardNote');
+  const summary = document.getElementById('boardSummary');
   if (!shows.length) { lanes.innerHTML = '<p class="board-empty">Loading shows…</p>'; note.textContent = ''; return; }
-  fillDayOptions();
   const now = Date.now();
   const dateStr = boardDate();
   const b = buildBoard(dateStr, now);
   boardRows = new Map([...b.enter, ...b.same].map(r => [r.key, r]));
+  const waiting = plan.filter(i => i.type === 'lottery' && i.status === 'entered')
+    .sort((a, c) => (a.steps.find(s => s.key === 'results')?.at ?? 9e15) - (c.steps.find(s => s.key === 'results')?.at ?? 9e15));
 
+  document.getElementById('boardKicker').textContent = `The board · ${fmtDay(dateStr)}`;
   const timed = b.enter.length + b.same.length;
-  const bits = [`All times Eastern (New York).`];
-  if (b.closed) bits.push(`${b.closed} ${b.closed === 1 ? 'way in' : 'ways in'} for ${fmtDay(dateStr)} already closed.`);
-  if (b.hidden) bits.push(`${b.hidden} hidden by your answers above.`);
+  const bits = ['All times Eastern (New York).'];
+  if (b.closed) bits.push(`${b.closed} ${b.closed === 1 ? 'way in' : 'ways in'} for ${dayWord(dateStr)} already closed.`);
+  if (b.hidden) bits.push(`${b.hidden} hidden by your answers.`);
   if (DEMO) bits.push('Sample data is on (?demo=1): rows marked "Sample data" are not real.');
   note.textContent = bits.join(' ');
 
-  let html = laneHtml('Enter by', 'Lotteries to enter before the window closes. Sorted by deadline.', b.enter, now)
-           + laneHtml('Same day', 'Rush, standing room and promo-code tickets. Sorted by what happens next.', b.same, now);
-  if (!timed) {
+  const todayStr = nyTodayStr();
+  const actionToday = [...b.enter, ...b.same].filter(r => r.targetMs != null && nyDateStr(r.targetMs) === todayStr).length;
+  summary.innerHTML = timed
+    ? `<strong>${timed} ${timed === 1 ? 'way' : 'ways'} in for ${esc(dayWord(dateStr))}</strong>${actionToday ? `<span>${actionToday} need action today</span>` : ''}`
+    : `<strong>No timed ways in for ${esc(dayWord(dateStr))}</strong>`;
+
+  let html = laneHtml('Enter by', 'Lotteries to enter before the window closes. Sorted by deadline.', b.enter.map(r => rowHtml(r, now)).join(''), b.enter.length)
+           + laneHtml('Waiting on results', 'Lotteries you entered. Mark what happened to update your plan.', waiting.map(i => waitRowHtml(i, now)).join(''), waiting.length)
+           + laneHtml('Same day', 'Rush, standing room and promo-code tickets. Sorted by what happens next.', b.same.map(r => rowHtml(r, now)).join(''), b.same.length);
+  if (!timed && !waiting.length) {
     html += `<p class="board-empty">Nothing with a confirmed time fits ${esc(fmtDay(dateStr))} right now.${prefs.dayOffset === 0 ? ' Try another day, or loosen your answers.' : ' Try loosening your answers.'} The offers below have no verified timing.</p>`;
   }
   if (b.more.length) {
     html += `
       <section class="lane lane--more" aria-label="More ways in">
-        <details class="more"${timed ? '' : ' open'}>
+        <details class="more"${timed || waiting.length ? '' : ' open'}>
           <summary class="group-title more__summary">More ways in <span class="lane__count">${b.more.length}</span></summary>
           <p class="lane__note">Offers without verified timing, so no countdown. Check the show's site before you go.</p>
           <ul class="more__list">${b.more.map(moreItemHtml).join('')}</ul>
@@ -268,78 +362,84 @@ function renderBoard(){
   lanes.innerHTML = html;
 }
 
-// ---------- Rendering: plan ----------
-function stepLiHtml(item, step, cancelled, now){
-  const future = step.at > now;
-  const when = `${esc(fmtWhen(step.at))} ET`;
-  const cd = future && !cancelled ? `<span class="cd" data-target="${step.at}" aria-hidden="true">${fmtCountdown(step.at - now)}</span>` : '';
-  return `<li class="pstep${future ? '' : ' pstep--past'}"><span class="pstep__label">${esc(step.label)}</span> <span class="pstep__when">${when}${future ? '' : ' (passed)'}</span> ${cd}</li>`;
+// ---------- Rendering: plan timeline ----------
+// One chronological list across the whole plan: enter, find out, the
+// fallback if you lose, then show up.
+function timelineEntries(){
+  const entries = [];
+  for (const item of plan) {
+    const state = backupState(item);
+    const parent = item.backupFor && plan.find(p => p.id === item.backupFor);
+    for (const step of item.steps) {
+      if (step.remind === null) continue;   // curtain is context, not an action
+      let kind, sub;
+      if (item.type === 'lottery') {
+        if (step.key === 'enter') {
+          kind = 'Enter';
+          sub = item.status === 'planned' ? `Closes ${fmtClock(step.at)} ET` : 'Entered';
+        } else {
+          kind = 'Find out';
+          sub = item.status === 'won' ? 'You won' : item.status === 'lost' ? "You didn't win" : 'Results due';
+        }
+      } else if (parent) {
+        kind = state === 'needed' ? 'Your fallback' : state === 'cancelled' ? 'Not needed' : 'If you lose';
+        sub = `${item.ruleLabel}${item.priceText ? ' · ' + item.priceText : ''}`;
+      } else {
+        kind = 'Show up';
+        sub = `${item.ruleLabel}${item.priceText ? ' · ' + item.priceText : ''}`;
+      }
+      entries.push({ item, step, kind, sub, state, parent });
+    }
+  }
+  return entries.sort((a, b) => a.step.at - b.step.at);
 }
 
-function planCardHtml(item, now, nested){
-  const m = TYPE_META[item.type];
-  const state = backupState(item);
-  const cancelled = state === 'cancelled';
-  const children = plan.filter(p => p.backupFor === item.id);
-  const changed = planItemChanged(item), gone = planItemGone(item);
-  const stateText = state === 'cancelled' ? "Not needed: you won." : state === 'needed' ? "Your fallback now: you didn't win." : state === 'standby' ? "Only if you don't win." : '';
-
-  const statusBtns = item.type === 'lottery'
-    ? `<div class="pcard__status" role="group" aria-label="What happened with ${esc(item.title)}">${[['entered', 'I entered'], ['won', 'I won'], ['lost', "Didn't win"]].map(([s, label]) =>
-        `<button type="button" class="chip chip--small" data-status="${s}" data-id="${esc(item.id)}" data-focus-id="s-${esc(item.id)}-${s}" aria-pressed="${item.status === s}">${label}</button>`).join('')}</div>`
-    : '';
-  const cands = backupCandidates(item);
-  const backupSel = cands.length
-    ? `<label class="pcard__backup">Backup for <select data-backup="${esc(item.id)}" data-focus-id="b-${esc(item.id)}"><option value="">Nothing</option>${cands.map(c =>
-        `<option value="${esc(c.id)}"${c.id === item.backupFor ? ' selected' : ''}>${esc(c.title)} lottery</option>`).join('')}</select></label>` : '';
-
-  return `
-    <article class="pcard pcard--${m.css}${cancelled ? ' pcard--cancelled' : ''}${nested ? ' pcard--nested' : ''}" data-id="${esc(item.id)}">
-      <header class="pcard__head">
-        <span class="brow__icon brow__icon--${m.css}" aria-hidden="true"><i class="bi ${m.icon}"></i></span>
-        <div class="pcard__titles">
-          <button type="button" class="pcard__title" data-show="${esc(item.slug)}">${esc(item.title)}</button>
-          <span class="pcard__meta">${esc(m.label)}: ${esc(item.ruleLabel)}${item.priceText ? ' · ' + esc(item.priceText) : ''} · ${esc(fmtDay(item.date))}${item.curtainLabel ? ' ' + esc(item.curtainLabel) : ''}</span>
+function timelineHtml(now){
+  const entries = timelineEntries();
+  const nextIdx = entries.findIndex(e => e.step.at > now && e.state !== 'cancelled');
+  return `<ol class="tl">${entries.map((e, i) => {
+    const m = TYPE_META[e.item.type];
+    const future = e.step.at > now;
+    const day = weekdayOf(nyDateStr(e.step.at)).toUpperCase();
+    const where = e.item.type === 'lottery' ? `${m.label} · ${e.item.title}` : `${e.item.ruleLabel} · ${e.item.title}`;
+    const pending = e.kind === 'Find out' && e.item.status !== 'won' && e.item.status !== 'lost';
+    return `
+      <li class="tl__item tl__item--${m.css}${future ? '' : ' is-past'}${e.state === 'cancelled' ? ' is-cancelled' : ''}${i === nextIdx ? ' is-next' : ''}">
+        <span class="tl__when">${day} ${esc(fmtClock(e.step.at)).toUpperCase()}</span>
+        <span class="tl__dot${pending ? ' tl__dot--pending' : ''}" aria-hidden="true"></span>
+        <div class="tl__body">
+          <span class="tl__kind">${esc(e.kind)}${i === nextIdx ? ' · next' : ''}</span>
+          <span class="tl__title">${esc(where)}</span>
+          <span class="tl__sub">${esc(e.sub)}${future && e.state !== 'cancelled' ? ` <span class="cd" data-target="${e.step.at}" aria-hidden="true">${fmtCountdown(e.step.at - now)}</span>` : ''}</span>
+          ${e.item.sample ? '<span class="chip-note chip-note--sample">Sample data</span>' : ''}
+          ${planItemGone(e.item) && !e.item.sample ? '<span class="chip-note chip-note--dashed">Offer no longer listed. Check the show\'s site</span>' : planItemChanged(e.item) ? '<span class="chip-note chip-note--dashed">Offer changed since you added it</span>' : ''}
         </div>
-        <button type="button" class="pcard__remove" data-remove="${esc(item.id)}" data-focus-id="r-${esc(item.id)}" aria-label="Remove ${esc(item.title)} from plan"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-      </header>
-      ${item.sample ? '<p class="pcard__flag pcard__flag--sample">Sample data, not a real offer.</p>' : ''}
-      ${gone ? '<p class="pcard__flag">This offer is no longer listed. Check the show\'s site.</p>' : changed ? '<p class="pcard__flag">This offer changed since you added it. Check the times again.</p>' : ''}
-      ${stateText ? `<p class="pcard__state">${esc(stateText)}</p>` : ''}
-      <ul class="pcard__steps">${item.steps.map(s => stepLiHtml(item, s, cancelled, now)).join('')}</ul>
-      ${statusBtns}${backupSel}
-      ${children.length ? `<div class="pcard__backups"><h3 class="pcard__sub">If you don't win</h3>${children.map(c => planCardHtml(c, now, true)).join('')}</div>` : ''}
-    </article>`;
+        <button type="button" class="tl__remove" data-remove="${esc(e.item.id)}" data-focus-id="r-${esc(e.item.id)}-${esc(e.step.key)}" aria-label="Remove ${esc(e.item.title)} from plan"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      </li>`;
+  }).join('')}</ol>`;
 }
 
 function renderPlan(){
   updatePlanBadge();
   const now = Date.now();
   const root = document.getElementById('planBody');
+  const actions = document.getElementById('planActions');
   if (!plan.length) {
-    root.innerHTML = `<p class="board-empty plan-empty">Your plan is empty. Add a lottery or a same-day line from the <button type="button" class="linklike" data-view="board">Board</button>.</p>`;
-    document.getElementById('planActions').hidden = true;
+    root.innerHTML = `<p class="kicker">My plan</p><h2 class="boardtitle boardtitle--plan">Enter, wait, fall back</h2>
+      <p class="board-empty plan-empty">Your plan is empty. Add a lottery or a same-day line from the <button type="button" class="linklike" data-view="board">Board</button>.</p>`;
+    actions.hidden = true;
     return;
   }
-  document.getElementById('planActions').hidden = false;
+  actions.hidden = false;
   document.getElementById('planStorage').hidden = planStorageOk;
-
-  const top = plan.filter(i => !(i.backupFor && plan.some(p => p.id === i.backupFor)));
-  const firstAt = i => Math.min(...i.steps.map(s => s.at), Infinity);
-  const days = [...new Set(top.map(i => i.date))].sort();
-
-  // the soonest reminder still ahead, among steps that still matter
-  const upcoming = plan.filter(i => backupState(i) !== 'cancelled')
-    .flatMap(i => i.steps.filter(s => s.remind !== null && s.at > now).map(s => ({ i, s })))
-    .sort((a, b) => a.s.at - b.s.at)[0];
-  const next = upcoming
-    ? `<p class="plan-next"><span class="plan-next__label">Next up</span> ${esc(upcoming.s.label)}: ${esc(upcoming.i.title)} <span class="cd" data-target="${upcoming.s.at}" aria-hidden="true">${fmtCountdown(upcoming.s.at - now)}</span> <span class="brow__abs">${esc(fmtWhen(upcoming.s.at))} ET</span></p>` : '';
-
-  root.innerHTML = next + days.map(d => `
-    <section class="plan-day" aria-label="${esc(fmtDay(d))}">
-      <h2 class="group-title">${esc(fmtDay(d))}</h2>
-      ${top.filter(i => i.date === d).sort((a, b) => firstAt(a) - firstAt(b)).map(i => planCardHtml(i, now, false)).join('')}
-    </section>`).join('');
+  const dates = [...new Set(plan.map(i => i.date))].sort();
+  const kicker = dates.length === 1 ? `My plan for ${fmtDay(dates[0])}` : `My plan · ${fmtDay(dates[0])} to ${fmtDay(dates[dates.length - 1])}`;
+  const hasBackup = plan.some(i => i.backupFor && plan.some(p => p.id === i.backupFor));
+  root.innerHTML = `
+    <p class="kicker">${esc(kicker)}</p>
+    <h2 class="boardtitle boardtitle--plan">Enter, wait, fall back</h2>
+    ${timelineHtml(now)}
+    ${hasBackup ? `<div class="plan-note"><strong>If you win</strong> The fallback steps are marked "Not needed" and left out of the calendar file. Calendars can't remove reminders you already imported.</div>` : ''}`;
 }
 
 function updatePlanBadge(){
@@ -348,12 +448,26 @@ function updatePlanBadge(){
   el.hidden = !plan.length;
 }
 
+function updateClock(){
+  const el = document.getElementById('etClock');
+  const now = Date.now();
+  const text = `${weekdayOf(nyDateStr(now))} · ${fmtDay(nyDateStr(now)).replace(/^\w+, /, '')} · ${fmtClock(now).toUpperCase()} ET`;
+  if (el.textContent !== text) el.textContent = text;
+}
+
 // ---------- Re-render, keeping the keyboard where it was ----------
+let hadPlan = false;
 function renderPlanner(){
   updatePlanBadge();
   if (currentView === 'shows') return;
   const focusId = document.activeElement?.dataset?.focusId;
-  if (currentView === 'board') renderBoard(); else renderPlan();
+  renderBoard();
+  renderPlan();
+  updateClock();
+  shellGrid.classList.toggle('has-plan', plan.length > 0);
+  // Tell screen-reader users when the plan column first appears.
+  if (plan.length && !hadPlan) document.getElementById('planLive').textContent = 'Your plan is open. Your steps are listed in order.';
+  hadPlan = plan.length > 0;
   if (focusId) document.querySelector(`[data-focus-id="${CSS.escape(focusId)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -365,8 +479,7 @@ function setView(view, opts = {}){
   currentView = view;
   document.body.dataset.view = view;
   cardList.hidden = view !== 'shows';
-  boardView.hidden = view !== 'board';
-  planView.hidden = view !== 'plan';
+  shell.hidden = view === 'shows';
   document.querySelectorAll('.view-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
   if (!opts.initial) {
     const url = new URL(location.href);
@@ -376,46 +489,32 @@ function setView(view, opts = {}){
   if (view === 'shows') { if (!opts.initial) render(); } else renderPlanner();
 }
 
-// ---------- Planner form ----------
-function fillDayOptions(){
-  const sel = document.getElementById('pbDay');
-  const today = nyTodayStr();
-  const wanted = Array.from({ length: 7 }, (_, i) => addDays(today, i));
-  if (sel.options.length === 7 && sel.options[0].value === today) { sel.value = wanted[prefs.dayOffset]; return; }
-  sel.innerHTML = wanted.map((d, i) => `<option value="${d}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : weekdayOf(d)} · ${esc(fmtDay(d))}</option>`).join('');
-  sel.value = wanted[prefs.dayOffset];
-}
-
-function syncPlannerForm(){
-  fillDayOptions();
-  document.getElementById('pbBudget').value = String(prefs.budget);
-  document.getElementById('pbParty').value = String(prefs.party);
-  document.querySelectorAll('[data-will]').forEach(b => b.setAttribute('aria-pressed', String(prefs.will[b.dataset.will])));
-  document.getElementById('pbStudent').setAttribute('aria-pressed', String(prefs.student));
-  document.getElementById('pbYouth').setAttribute('aria-pressed', String(prefs.youth));
-}
-
 function initPlanner(){
   loadPrefs();
-  document.getElementById('pbBudget').innerHTML = BUDGETS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
-  document.getElementById('pbParty').innerHTML = [1, 2, 3, 4].map(n => `<option value="${n}">${n} ${n === 1 ? 'person' : 'people'}</option>`).join('');
   syncPlannerForm();
 
   document.querySelectorAll('.view-btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 
-  document.getElementById('plannerForm').addEventListener('change', (e) => {
-    if (e.target.id === 'pbDay') prefs.dayOffset = Math.max(0, daysBetween(nyTodayStr(), e.target.value));
-    if (e.target.id === 'pbBudget') prefs.budget = Number(e.target.value);
-    if (e.target.id === 'pbParty') prefs.party = Number(e.target.value);
+  const form = document.getElementById('plannerForm');
+  form.addEventListener('input', (e) => {
+    if (e.target.id !== 'pbBudget') return;
+    const v = Number(e.target.value);
+    prefs.budget = v >= ANY_PRICE_STEP ? 0 : v;
+    document.getElementById('pbBudgetOut').textContent = prefs.budget ? `$${prefs.budget}` : 'Any price';
     savePrefs();
     renderBoard();
   });
-  document.getElementById('plannerForm').addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-will], #pbStudent, #pbYouth');
-    if (!chip) return;
-    if (chip.dataset.will) prefs.will[chip.dataset.will] = !prefs.will[chip.dataset.will];
-    else if (chip.id === 'pbStudent') prefs.student = !prefs.student;
-    else prefs.youth = !prefs.youth;
+  form.addEventListener('click', (e) => {
+    const day = e.target.closest('[data-day]');
+    const party = e.target.closest('[data-party]');
+    const can = e.target.closest('[data-will], #pbStudent, #pbYouth');
+    if (day) prefs.dayOffset = Number(day.dataset.day);
+    else if (party) prefs.party = Number(party.dataset.party);
+    else if (can) {
+      if (can.dataset.will) prefs.will[can.dataset.will] = !prefs.will[can.dataset.will];
+      else if (can.id === 'pbStudent') prefs.student = !prefs.student;
+      else prefs.youth = !prefs.youth;
+    } else return;
     savePrefs();
     syncPlannerForm();
     renderBoard();
@@ -430,7 +529,12 @@ function initPlanner(){
     if (add) {
       const existing = planItemFor(add.dataset.plan);
       if (existing) removeFromPlan(existing.id);
-      else if (boardRows.has(add.dataset.plan)) addToPlan(boardRows.get(add.dataset.plan));
+      else if (boardRows.has(add.dataset.plan)) {
+        const row = boardRows.get(add.dataset.plan);
+        const parent = backupParentFor(row);
+        addToPlan(row, parent ? parent.id : null);
+        document.getElementById('planLive').textContent = `${row.show.title} added to your plan${parent ? ' as a backup for ' + parent.title : ''}.`;
+      }
       renderPlanner();
       return;
     }
@@ -439,12 +543,8 @@ function initPlanner(){
     const remove = e.target.closest('[data-remove]');
     if (remove) { removeFromPlan(remove.dataset.remove); renderPlanner(); return; }
   };
-  boardView.addEventListener('click', onTap);
+  boardMain.addEventListener('click', onTap);
   planView.addEventListener('click', onTap);
-  planView.addEventListener('change', (e) => {
-    const sel = e.target.closest('[data-backup]');
-    if (sel) { setPlanBackup(sel.dataset.backup, sel.value); renderPlanner(); }
-  });
   document.getElementById('planExport').addEventListener('click', () => {
     const n = downloadIcs();
     document.getElementById('planMsg').textContent = n
@@ -465,13 +565,17 @@ function initPlanner(){
 function tick(){
   if (document.hidden || currentView === 'shows') return;
   const now = Date.now();
+  updateClock();
   let rebuild = false;
   document.querySelectorAll('.cd[data-target]').forEach(el => {
     const left = Number(el.dataset.target) - now;
     if (left <= 0) { rebuild = true; return; }
     const text = fmtCountdown(left);
     if (el.textContent !== text) el.textContent = text;
-    el.classList.toggle('cd--soon', left < 3600000);
+    const soon = left < 3600000;
+    el.classList.toggle('cd--soon', soon);
+    const row = el.closest('.brow');
+    if (row && !row.classList.contains('brow--wait') && !row.querySelector('.chip-note--pending')) row.classList.toggle('brow--soon', soon);
   });
   if (rebuild) renderPlanner();
 }

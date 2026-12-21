@@ -54,7 +54,7 @@ const ruleSignature = rule => JSON.stringify([rule.timing, rule.price, rule.last
 function planKeyOf(row){ return row.key; }
 function planItemFor(key){ return plan.find(i => i.key === key); }
 
-function addToPlan(row){
+function addToPlan(row, backupFor = null){
   if (planItemFor(planKeyOf(row))) return;
   plan.push({
     id: newPlanId(),
@@ -73,7 +73,7 @@ function addToPlan(row){
     steps: stepsForRow(row),
     sig: ruleSignature(row.rule),
     status: 'planned',
-    backupFor: null,
+    backupFor,
     addedAt: Date.now()
   });
   savePlan();
