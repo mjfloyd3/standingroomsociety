@@ -1,0 +1,146 @@
+{
+  "$schema": "./access.schema.json",
+  "schemaVersion": 1,
+  "templates": {
+    "todaytix-digital-rush": {
+      "type": "rush",
+      "where": { "kind": "app", "name": "TodayTix" },
+      "timing": { "kind": "rush", "opens": { "day": 0, "at": "09:00" } }
+    }
+  },
+  "shows": {
+    "the-fantasticks-broadway-helen-hayes-theater-2026": {
+      "discountText": "replace",
+      "rules": [
+        {
+          "id": "student-rush",
+          "type": "rush",
+          "label": "Student rush",
+          "price": { "low": 25, "high": 25 },
+          "where": { "kind": "box_office", "name": "Hayes Theater box office" },
+          "eligibility": { "studentId": true, "notes": "Full-time student ID" },
+          "ticketLimit": 2,
+          "timing": { "kind": "rush", "opens": { "beforeCurtain": 120 } },
+          "source": { "url": "https://2st.com/visit/rush-30-under-30", "note": "Second Stage rush page, as summarized by Jack. Re-verify." },
+          "lastVerified": null
+        },
+        {
+          "id": "todaytix-rush",
+          "type": "rush",
+          "label": "TodayTix rush",
+          "extends": "todaytix-digital-rush",
+          "price": null,
+          "ticketLimit": null,
+          "source": { "note": "9am day-of from Jack's summary. Price, performances and URL unverified." },
+          "lastVerified": null
+        },
+        {
+          "id": "30-under-30",
+          "type": "promo",
+          "label": "30 Under 30",
+          "price": { "low": 30, "high": 30 },
+          "where": { "kind": "promo_code", "name": "Second Stage promo code", "url": "https://2st.com/visit/rush-30-under-30" },
+          "eligibility": { "maxAge": 30, "govId": true, "notes": "Ages 30 and under, government ID" },
+          "ticketLimit": 2,
+          "timing": { "kind": "promo", "pickupFrom": { "beforeCurtain": 60 } },
+          "source": { "url": "https://2st.com/visit/rush-30-under-30", "note": "Second Stage's 30 Under 30. A promo-code ticket, not a rush line. Re-verify." },
+          "lastVerified": null
+        }
+      ]
+    },
+    "hadestownwalter-kerr-theatre-2018-2019": {
+      "discountText": "replace",
+      "rules": [
+        {
+          "id": "sample-lottery", "type": "lottery", "label": "Sample lottery", "placeholder": true,
+          "price": { "low": 49, "high": 49 },
+          "where": { "kind": "url", "name": "Lucky Seat", "url": "https://www.luckyseat.com/shows/hadestown-newyork" },
+          "ticketLimit": 2,
+          "timing": { "kind": "lottery", "entryOpens": { "day": -1, "at": "09:00" }, "entryCloses": { "day": -1, "at": "18:00" }, "resultsBy": { "day": -1, "at": "21:00" } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        },
+        {
+          "id": "sample-standing", "type": "standing_room", "label": "Sample standing room", "placeholder": true,
+          "price": { "low": 39, "high": 39 },
+          "where": { "kind": "box_office", "name": "Box office" },
+          "ticketLimit": 1,
+          "timing": { "kind": "standing_room", "opens": { "beforeCurtain": 120 }, "onlyIfSoldOut": true },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        }
+      ]
+    },
+    "wicked-broadway-gershwin-theatre-2003": {
+      "discountText": "replace",
+      "rules": [
+        {
+          "id": "sample-lottery", "type": "lottery", "label": "Sample lottery", "placeholder": true,
+          "price": { "low": 55, "high": 55 },
+          "where": { "kind": "url", "name": "Broadway Direct", "url": "https://lottery.broadwaydirect.com/show/wicked" },
+          "ticketLimit": 2,
+          "timing": { "kind": "lottery", "entryOpens": { "day": -1, "at": "09:00" }, "entryCloses": { "day": -1, "at": "18:00" }, "resultsBy": { "day": -1, "at": "21:00" } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        },
+        {
+          "id": "sample-student-rush", "type": "rush", "label": "Sample student rush", "placeholder": true,
+          "price": { "low": 45, "high": 45 },
+          "where": { "kind": "box_office", "name": "Box office" },
+          "ticketLimit": 2,
+          "eligibility": { "studentId": true, "notes": "Student ID" },
+          "timing": { "kind": "rush", "opens": { "beforeCurtain": 120 } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        }
+      ]
+    },
+    "chicago-richard-rodgers-theatre-vault-0000003074": {
+      "discountText": "replace",
+      "rules": [
+        {
+          "id": "sample-rush", "type": "rush", "label": "Sample general rush", "placeholder": true,
+          "price": { "low": 49, "high": 49 },
+          "where": { "kind": "box_office", "name": "Box office" },
+          "ticketLimit": 2,
+          "timing": { "kind": "rush", "opens": { "beforeCurtain": 120 } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        },
+        {
+          "id": "sample-standing", "type": "standing_room", "label": "Sample standing room", "placeholder": true,
+          "price": { "low": 39, "high": 39 },
+          "where": { "kind": "box_office", "name": "Box office" },
+          "ticketLimit": 1,
+          "timing": { "kind": "standing_room", "opens": { "beforeCurtain": 120 }, "onlyIfSoldOut": true },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        }
+      ]
+    },
+    "a-few-good-men-broadway-vivian-beaumont-theater-2026": {
+      "discountText": "replace",
+      "rules": [
+        {
+          "id": "sample-lottery", "type": "lottery", "label": "Sample same-day lottery", "placeholder": true,
+          "price": { "low": 49, "high": 49 },
+          "where": { "kind": "url", "name": "LCT Lottery", "url": "https://lctlottery.com/" },
+          "ticketLimit": 2,
+          "timing": { "kind": "lottery", "entryOpens": { "day": 0, "at": "00:00" }, "entryCloses": { "day": 0, "at": "12:00" }, "resultsBy": { "day": 0, "at": "14:00" } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        },
+        {
+          "id": "sample-student-rush", "type": "rush", "label": "Sample student rush", "placeholder": true,
+          "price": { "low": 32, "high": 32 },
+          "where": { "kind": "box_office", "name": "Box office" },
+          "ticketLimit": 2,
+          "eligibility": { "studentId": true, "notes": "Student ID" },
+          "timing": { "kind": "rush", "opens": { "beforeCurtain": 120 } },
+          "source": { "note": "SAMPLE DATA. Timing is invented for layout testing; not a real rule. Never shown without ?demo=1." },
+          "lastVerified": null
+        }
+      ]
+    }
+  }
+}

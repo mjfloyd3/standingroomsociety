@@ -64,7 +64,7 @@ async function ensureSignedIn(){
 // Error text the inline questions can show as-is.
 function reportErrorMessage(error){
   return error?.code === 'P0001'
-    ? 'You’ve shared a lot in the last hour. Please try again later.'
+    ? 'You’ve shared a lot recently. Please try again later.'
     : 'Couldn’t save that. Check your connection and try again.';
 }
 

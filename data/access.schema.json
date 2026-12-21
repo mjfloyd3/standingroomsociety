@@ -1,0 +1,435 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Standing Room Society access rules",
+  "description": "Hand-maintained. The scraper never reads or writes data/access.json. Times are America/New_York.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "shows"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "templates": {
+      "type": "object",
+      "description": "Reusable partial rules (a platform's usual pattern). A rule pulls one in with \"extends\".",
+      "additionalProperties": {
+        "$ref": "#/definitions/partialRule"
+      }
+    },
+    "shows": {
+      "type": "object",
+      "description": "Keyed by the show's slug in data/shows.json.",
+      "additionalProperties": {
+        "$ref": "#/definitions/show"
+      }
+    }
+  },
+  "definitions": {
+    "clock": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "anchor": {
+      "description": "A moment relative to the performance: N calendar days from its date at a clock time, or N minutes before its curtain.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "day",
+            "at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "day": {
+              "type": "integer",
+              "minimum": -7,
+              "maximum": 0,
+              "description": "0 = performance day, -1 = the day before"
+            },
+            "at": {
+              "$ref": "#/definitions/clock"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "beforeCurtain"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "beforeCurtain": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
+            }
+          }
+        }
+      ]
+    },
+    "timing": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "entryOpens",
+            "entryCloses"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "lottery"
+            },
+            "entryOpens": {
+              "$ref": "#/definitions/anchor"
+            },
+            "entryCloses": {
+              "$ref": "#/definitions/anchor"
+            },
+            "resultsBy": {
+              "$ref": "#/definitions/anchor"
+            },
+            "claimWithin": {
+              "type": "object",
+              "required": [
+                "minutes"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "opens"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "rush"
+            },
+            "opens": {
+              "$ref": "#/definitions/anchor"
+            },
+            "closes": {
+              "$ref": "#/definitions/anchor"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "opens"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "standing_room"
+            },
+            "opens": {
+              "$ref": "#/definitions/anchor"
+            },
+            "onlyIfSoldOut": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "pickupFrom"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "promo"
+            },
+            "pickupFrom": {
+              "$ref": "#/definitions/anchor"
+            },
+            "codeSource": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "partialRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "lottery",
+            "rush",
+            "standing_room",
+            "promo"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "price": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/price"
+            }
+          ]
+        },
+        "where": {
+          "$ref": "#/definitions/where"
+        },
+        "eligibility": {
+          "$ref": "#/definitions/eligibility"
+        },
+        "ticketLimit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "applies": {
+          "$ref": "#/definitions/applies"
+        },
+        "timing": {
+          "$ref": "#/definitions/timing"
+        },
+        "source": {
+          "$ref": "#/definitions/source"
+        }
+      }
+    },
+    "price": {
+      "type": "object",
+      "required": [
+        "low",
+        "high"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "type": "number",
+          "minimum": 0
+        },
+        "high": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "where": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "box_office",
+            "url",
+            "app",
+            "promo_code"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://"
+        }
+      }
+    },
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "studentId": {
+          "type": "boolean"
+        },
+        "minAge": {
+          "type": "integer"
+        },
+        "maxAge": {
+          "type": "integer"
+        },
+        "govId": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "applies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Mon",
+              "Tue",
+              "Wed",
+              "Thu",
+              "Fri",
+              "Sat",
+              "Sun"
+            ]
+          }
+        },
+        "performances": {
+          "enum": [
+            "all",
+            "matinee",
+            "evening"
+          ]
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": [
+        "id",
+        "lastVerified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "lottery",
+            "rush",
+            "standing_room",
+            "promo"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "price": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/price"
+            }
+          ]
+        },
+        "where": {
+          "$ref": "#/definitions/where"
+        },
+        "eligibility": {
+          "$ref": "#/definitions/eligibility"
+        },
+        "ticketLimit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "applies": {
+          "$ref": "#/definitions/applies"
+        },
+        "timing": {
+          "$ref": "#/definitions/timing"
+        },
+        "source": {
+          "$ref": "#/definitions/source"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        },
+        "extends": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "boolean",
+          "description": "Sample data, not a real rule. Only shown with the demo switch, always labelled."
+        },
+        "lastVerified": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          ]
+        }
+      }
+    },
+    "show": {
+      "type": "object",
+      "required": [
+        "rules"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "discountText": {
+          "enum": [
+            "replace",
+            "append"
+          ]
+        },
+        "curtains": {
+          "type": "object",
+          "description": "Curtain times per weekday, only when the show's schedule text doesn't parse.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/clock"
+              }
+            }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/rule"
+          }
+        }
+      }
+    }
+  }
+}

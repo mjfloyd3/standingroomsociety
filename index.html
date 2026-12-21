@@ -30,13 +30,18 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" defer></script>
 <script src="reports-store.js" defer></script>
+<script src="report-stats.js" defer></script>
+<script src="time.js" defer></script>
+<script src="access.js" defer></script>
+<script src="plan.js" defer></script>
+<script src="board.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header class="site-header">
   <div class="site-header__inner">
     <div class="brand">
-      <img src="srs-logo.png" alt="Standing Room Society: The Cheap Seats Directory" class="brand__logo" width="1300" height="600">
+      <img src="srs-logo.png" alt="Standing Room Society: The Cheap Seats Directory" class="brand__logo" width="700" height="314">
       <p class="brand__tagline">The Cheapest Seats are No Seats.</p>
     </div>
   </div>
@@ -44,6 +49,13 @@
 
 <div class="controls">
   <div class="controls__inner">
+    <div class="chip-group view-switch" role="group" aria-label="View">
+      <button type="button" class="chip view-btn" data-view="shows" aria-pressed="true">All shows</button>
+      <button type="button" class="chip view-btn" data-view="board" aria-pressed="false"><i class="bi bi-clock-history" aria-hidden="true"></i>Find tickets</button>
+      <button type="button" class="chip view-btn" data-view="plan" aria-pressed="false"><i class="bi bi-calendar-check" aria-hidden="true"></i>My plan<span class="plan-count" id="planCount" hidden></span></button>
+    </div>
+    <span class="controls__divider view-switch__divider" aria-hidden="true"></span>
+    <span class="et-clock" id="etClock" aria-hidden="true"></span>
     <div class="controls__chips">
       <div class="chip-group" role="group" aria-label="Show type">
         <button class="chip tab active" data-filter="all" aria-pressed="true">All</button>
@@ -173,6 +185,64 @@
   </section>
 </noscript>
 <!-- SHOW-LIST:END -->
+    <div id="plannerShell" class="shell" hidden>
+      <div class="shell__grid no-day" id="shellGrid">
+        <section class="daypick" aria-labelledby="pfDay">
+          <h2 class="daypick__title" id="pfDay"><span class="daypick__num" aria-hidden="true">1</span>When do you want to go?</h2>
+          <div class="daygrid" id="pbDays" role="group" aria-labelledby="pfDay"></div>
+        </section>
+        <form class="planner" id="plannerForm" aria-label="What are you looking for?" onsubmit="return false">
+          <h2 class="pf__title pf__title--lead">Narrow it down</h2>
+          <div class="pf">
+            <label class="pf__title" for="pbBudget">Most you'll pay</label>
+            <output class="budget-out" id="pbBudgetOut" for="pbBudget"></output>
+            <input type="range" class="budget-range" id="pbBudget" min="20" max="105" step="5">
+            <span class="budget-scale" aria-hidden="true"><span>$20</span><span>Any</span></span>
+          </div>
+          <div class="pf">
+            <span class="pf__title" id="pfParty">How many tickets?</span>
+            <div class="partygrid" id="pbParty" role="group" aria-labelledby="pfParty">
+              <button type="button" data-party="1" aria-pressed="true">1</button>
+              <button type="button" data-party="2" aria-pressed="false">2</button>
+              <button type="button" data-party="3" aria-pressed="false">3</button>
+              <button type="button" data-party="4" aria-pressed="false">4+</button>
+            </div>
+          </div>
+          <div class="pf">
+            <span class="pf__title" id="pfCan">What are you up for?</span>
+            <div class="cangrid" role="group" aria-labelledby="pfCan">
+              <button type="button" class="can can--lottery" data-will="lottery" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Enter a lottery</button>
+              <button type="button" class="can can--rush" data-will="rush" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Wait in a rush line</button>
+              <button type="button" class="can can--standing" data-will="standing_room" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Stand for the show</button>
+              <button type="button" class="can can--promo" data-will="promo" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Use a promo code</button>
+            </div>
+          </div>
+          <div class="pf">
+            <span class="pf__title" id="pfWho">Are you&hellip;</span>
+            <div class="cangrid" role="group" aria-labelledby="pfWho">
+              <button type="button" class="can" id="pbStudent" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>A student (with ID)</button>
+              <button type="button" class="can" id="pbYouth" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>30 or under</button>
+            </div>
+          </div>
+          <div class="summary" id="boardSummary" aria-live="polite"></div>
+        </form>
+
+        <div id="boardMain" class="boardmain">
+          <p class="board-note" id="boardNote" aria-live="polite"></p>
+          <div id="boardLanes"></div>
+        </div>
+
+        <aside id="planView" class="planview" aria-label="My plan">
+          <div id="planBody"></div>
+          <div class="plan-actions" id="planActions" hidden>
+            <button type="button" class="btn-plan btn-plan--solid" id="planExport"><i class="bi bi-calendar-plus" aria-hidden="true"></i>Export reminders (.ics)</button>
+            <p class="plan-actions__note" id="planMsg" aria-live="polite">Calendars can't cancel reminders for you, so backup reminders say "only if you didn't win".</p>
+            <p class="plan-actions__note" id="planStorage" hidden>Your browser isn't saving the plan (private mode?). It will be lost when you close this tab.</p>
+          </div>
+        </aside>
+      </div>
+      <p class="visually-hidden" id="planLive" aria-live="polite"></p>
+    </div>
     <div class="empty-msg" id="emptyMsg" style="display:none;">No shows to display right now.</div>
   </section>
   <aside class="detail" id="detail" aria-label="Show details" tabindex="-1"></aside>
