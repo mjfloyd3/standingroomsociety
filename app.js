@@ -5,6 +5,7 @@ const updatedEl = document.getElementById('updatedText');
 let activeFilter = 'all';
 let searchQuery = '';
 let playingToday = false;
+let currentView = 'shows'; // 'shows' (the poster grid) | 'board' | 'plan'; see board.js
 
 async function loadShowData(){
   try{
@@ -42,6 +43,16 @@ async function loadReportsData(){
   }catch(err){
     console.warn('Could not load visitor reports.', err);
   }
+  // Aggregate stats are behind a flag (report-stats.js) and fetched
+  // separately, so their failure never affects the reports above.
+  try{
+    if (statsEnabled()) {
+      await loadReportStats();
+      render();
+    }
+  }catch(err){
+    console.warn('Could not load report stats.', err);
+  }
 }
 
 // Escape data-driven strings before injecting into innerHTML. Critical once
@@ -69,8 +80,9 @@ function withUtmSource(url){
 
 // At this many reports, the open list gets a per-method summary and only
 // the newest few reports show until "Show N more" is pressed.
-const EXPERIENCES_SUMMARY_MIN = 5;
-const EXPERIENCES_VISIBLE = 3;
+// Both come from REPORT_CONFIG (report-stats.js), the one place thresholds live.
+const EXPERIENCES_SUMMARY_MIN = REPORT_CONFIG.summaryMin;
+const EXPERIENCES_VISIBLE = REPORT_CONFIG.visibleReports;
 
 // One line per ticket method that has reports, counting every report,
 // e.g. "Rush: 4 of 6 got a ticket · $38–$45" or "Lottery: 0 of 3 won".
@@ -453,8 +465,8 @@ function mayPlayToday(show){
 // discount strings look like "Digital Lottery: $35 via [Lucky Seat](url)" or
 // "Standing Room: $39 at box office (if sold out)". Pulled apart so the grid
 // can show a "from" price and the panel can lay each offer out as a row.
-const KIND_NAMES = { lottery: 'Lottery', rush: 'Rush', standing: 'Standing' };
-const KIND_ICONS = { lottery: 'bi-dice-5-fill', rush: 'bi-lightning-fill', standing: 'bi-person-standing', other: 'bi-info-circle-fill' };
+const KIND_NAMES = { lottery: 'Lottery', rush: 'Rush', standing: 'Standing', age: 'Age-restricted' };
+const KIND_ICONS = { lottery: 'bi-dice-5-fill', rush: 'bi-lightning-fill', standing: 'bi-person-standing', age: 'bi-person-badge-fill', other: 'bi-info-circle-fill' };
 
 function offerKind(text){
   const t = text.toLowerCase();
@@ -470,11 +482,16 @@ function parseOffer(raw){
   const rest = m ? m[2].trim() : raw;
   const price = rest.match(/\$(\d+(?:\.\d+)?)(?:\s*[-–]\s*\$?(\d+(?:\.\d+)?))?/);
   const detail = price ? rest.replace(price[0], '').replace(/^\s+/, '').trim() : rest;
+  // "Under-30 Rush" is an age-restricted offer, not necessarily a rush line
+  // (at The Fantasticks it's a promo code), so it gets its own neutral kind
+  // until someone structures it in data/access.json.
+  const ageRestricted = /under[- ]?\d+/i.test(label);
   return {
     raw,
-    kind: offerKind(label || raw),
+    kind: ageRestricted ? 'age' : offerKind(label || raw),
     label,
     low: price ? Number(price[1]) : null,
+    high: price ? Number(price[2] || price[1]) : null,
     priceText: price ? price[0] : '',
     detail
   };
@@ -533,21 +550,34 @@ function stickersHtml(s){
     : '';
 }
 
+// Prices by access type ("Lottery $49 · Rush $25"), from the same resolved
+// ways in the board uses, so the card and the board can't disagree. Replaces
+// the single "from $X" badge that sat on the poster art and could be a
+// student-only price.
+function priceLineHtml(s){
+  const prices = priceSummary(s);
+  if (!prices.length) return '';
+  return `<span class="price-line">${prices.map(p => {
+    const m = TYPE_META[p.type];
+    return `<span class="pl pl--${m.css}"><i class="bi ${m.icon}" aria-hidden="true"></i><span class="pl__type">${esc(m.label)}</span> <span class="pl__amt">${esc(priceText(p.low, p.high))}</span></span>`;
+  }).join('')}</span>`;
+}
+
 function cardHtml(s){
-  const offers = offersOf(s);
-  const price = fromPrice(offers);
-  const kinds = [...new Set(offers.map(o => o.kind).filter(Boolean))];
+  // types already shown with a price in the price line don't repeat as chips
+  const priced = new Set(priceSummary(s).map(p => p.type));
+  const types = typesOf(s).filter(t => !priced.has(t));
   const id = showId(s);
   return `
     <button type="button" class="show-card${id === selectedSlug ? ' is-selected' : ''}" data-id="${esc(id)}" aria-pressed="${id === selectedSlug}">
       <span class="poster">
         ${posterHtml(s)}
         ${stickersHtml(s)}
-        ${price !== null ? `<span class="price-badge"><span class="price-badge__from">from</span><span class="price-badge__amt">$${price}</span></span>` : ''}
       </span>
       <span class="show-title">${esc(s.title)}</span>
       <span class="theater-name">${esc(s.theater)}</span>
-      ${kinds.length ? `<span class="kinds">${kinds.map(k => `<span class="kind kind--${k}"><i class="bi ${KIND_ICONS[k]}" aria-hidden="true"></i>${KIND_NAMES[k]}</span>`).join('')}</span>` : ''}
+      ${priceLineHtml(s)}
+      ${types.length ? `<span class="kinds">${types.map(t => `<span class="kind kind--${TYPE_META[t].css}"><i class="bi ${TYPE_META[t].icon}" aria-hidden="true"></i>${esc(TYPE_META[t].label)}</span>`).join('')}</span>` : ''}
     </button>`;
 }
 
@@ -565,9 +595,41 @@ function offerRowHtml(o){
     </li>`;
 }
 
+// One row per structured rule: what it is, where, who can use it, when it
+// opens, and how recently someone checked.
+function ruleRowHtml(show, r){
+  const m = TYPE_META[r.type];
+  const fr = ruleFreshness(r);
+  const meta = [eligibilityText(r), r.ticketLimit ? `Limit ${r.ticketLimit}` : ''].filter(Boolean).map(esc).join(' · ');
+  const timing = describeTiming(r);
+  return `
+    <li class="offer">
+      <span class="offer__icon offer__icon--${m.css}" aria-hidden="true"><i class="bi ${m.icon}"></i></span>
+      <span class="offer__body">
+        <span class="offer__label">${esc(m.label)}: ${esc(r.label)}</span>
+        <span class="offer__detail">${[whereHtml(r), meta].filter(Boolean).join(' · ')}</span>
+        ${timing ? `<span class="offer__detail">${esc(timing)}</span>` : ''}
+        <span class="offer__trust">${freshChip(fr)}</span>
+      </span>
+      ${r.price ? `<span class="offer__price">${esc(priceText(r.price.low, r.price.high))}</span>` : ''}
+    </li>`;
+}
+
+// The offers list: structured rules when the show has them, the original
+// free text otherwise (or as well, when the show asks to append it).
+function offersListHtml(s){
+  const rules = activeRules(s.slug);
+  const text = !rules.length || accessData.shows[s.slug]?.discountText === 'append';
+  const offers = text ? offersOf(s) : [];
+  const checked = text && offers.length && s.discountCheckedAt ? textFreshness(s) : null;
+  return `
+    <ul class="offers">${rules.map(r => ruleRowHtml(s, r)).join('')}${offers.map(offerRowHtml).join('')}</ul>
+    ${checked ? `<p class="offers__checked">Offers last checked ${esc(agoText(checked.days))}${checked.level === 'stale' || checked.level === 'check' ? '. They may have changed, so confirm on the show\'s site' : ''}.</p>` : ''}
+    ${reportStatsBlock(s.slug)}`;
+}
+
 function detailHtml(s){
-  const offers = offersOf(s);
-  const price = fromPrice(offers);
+  const prices = priceLineHtml(s);
   const badges = [
     `<span class="tag">${s.kind === 'broadway' ? 'Broadway' : 'Off-Broadway'}</span>`,
     isLimitedEngagement(s.opened, s.closes) ? '<span class="tag tag--limited">Limited Engagement</span>' : '',
@@ -583,10 +645,10 @@ function detailHtml(s){
           <div class="tags">${badges}</div>
           <h2 class="detail__title">${esc(s.title)}</h2>
           <p class="detail__theater"><strong>${esc(s.theater)}</strong><span>${esc(s.address.replace(/,? New York.*$/, ''))}</span></p>
-          ${price !== null ? `<p class="detail__from"><span>From</span> <strong>$${price}</strong></p>` : ''}
+          ${prices ? `<p class="detail__from">${prices}</p>` : ''}
         </div>
       </div>
-      <ul class="offers">${offers.map(offerRowHtml).join('')}</ul>
+      ${offersListHtml(s)}
       <dl class="facts">
         <div><dt>Opened</dt><dd>${esc(s.opened)}</dd></div>
         <div><dt>Closes</dt><dd>${s.closes ? esc(s.closes) : 'Open run'}</dd></div>
@@ -599,7 +661,8 @@ function detailHtml(s){
 }
 
 function renderDetail(){
-  const s = visibleShows.find(x => showId(x) === selectedSlug);
+  // The board and plan can open a show the poster grid's filters are hiding.
+  const s = visibleShows.find(x => showId(x) === selectedSlug) || shows.find(x => showId(x) === selectedSlug);
   if (!s) { detailEl.innerHTML = ''; return; }
   detailEl.innerHTML = detailHtml(s);
 }
@@ -613,30 +676,41 @@ function render(){
   let filtered = shows.filter(s => activeFilter === 'all' || s.kind === activeFilter);
   if (searchQuery) filtered = filtered.filter(s => s.title.toLowerCase().includes(searchQuery));
   offerFilters.forEach(kind => {
-    filtered = filtered.filter(s => offersOf(s).some(o => o.kind === kind));
+    const type = kind === 'standing' ? 'standing_room' : kind;
+    filtered = filtered.filter(s => typesOf(s).includes(type));
   });
   if (playingToday) filtered = filtered.filter(mayPlayToday);
   filtered = filtered.slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   visibleShows = filtered;
 
   cardList.innerHTML = '';
+  const gridShown = currentView === 'shows';
   if (filtered.length === 0) {
-    emptyMsg.style.display = 'block';
-    detailEl.innerHTML = '';
-    setPanelOpen(false);
+    emptyMsg.style.display = gridShown ? 'block' : 'none';
+    if (gridShown) {
+      detailEl.innerHTML = '';
+      setPanelOpen(false);
+    }
+    renderPlanner();
     return;
   }
   emptyMsg.style.display = 'none';
 
   // The panel only opens when a card is clicked; drop it if that show got filtered out.
-  if (!filtered.some(s => showId(s) === selectedSlug)) selectedSlug = null;
+  // (From the board or plan the show needn't be in the grid, so keep it there.)
+  if (gridShown && !filtered.some(s => showId(s) === selectedSlug)) selectedSlug = null;
   cardList.innerHTML = filtered.map(cardHtml).join('');
   renderDetail();
   if (!selectedSlug) setPanelOpen(false);
+  renderPlanner();
 }
+
+// Where focus returns when the panel closes, if it wasn't opened from a card.
+let panelOpener = null;
 
 function selectShow(id){
   if (id === selectedSlug && document.body.classList.contains('panel-open')) { closePanel(); return; }
+  panelOpener = document.activeElement && !document.activeElement.closest('.show-card') ? document.activeElement : null;
   selectedSlug = id;
   cardList.querySelectorAll('.show-card').forEach(c => {
     const on = c.dataset.id === id;
@@ -662,7 +736,10 @@ function closePanel(){
     card.classList.remove('is-selected');
     card.setAttribute('aria-pressed', 'false');
     card.focus();
+  } else if (panelOpener && panelOpener.isConnected) {
+    panelOpener.focus();
   }
+  panelOpener = null;
 }
 scrimEl.addEventListener('click', closePanel);
 document.addEventListener('keydown', (e) => {
@@ -772,5 +849,6 @@ detailEl.addEventListener('submit', async (e) => {
   refreshShareArea(slug, flow.step === 'done' ? SHARE_FOCUS.done : SHARE_FOCUS.question);
 });
 
+initPlanner();
 loadShowData();
 loadReportsData();

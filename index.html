@@ -30,6 +30,11 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" defer></script>
 <script src="reports-store.js" defer></script>
+<script src="report-stats.js" defer></script>
+<script src="time.js" defer></script>
+<script src="access.js" defer></script>
+<script src="plan.js" defer></script>
+<script src="board.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -44,6 +49,12 @@
 
 <div class="controls">
   <div class="controls__inner">
+    <div class="chip-group view-switch" role="group" aria-label="View">
+      <button type="button" class="chip view-btn" data-view="shows" aria-pressed="true">All shows</button>
+      <button type="button" class="chip view-btn" data-view="board" aria-pressed="false"><i class="bi bi-clock-history" aria-hidden="true"></i>Board</button>
+      <button type="button" class="chip view-btn" data-view="plan" aria-pressed="false"><i class="bi bi-calendar-check" aria-hidden="true"></i>Plan<span class="plan-count" id="planCount" hidden></span></button>
+    </div>
+    <span class="controls__divider view-switch__divider" aria-hidden="true"></span>
     <div class="controls__chips">
       <div class="chip-group" role="group" aria-label="Show type">
         <button class="chip tab active" data-filter="all" aria-pressed="true">All</button>
@@ -173,6 +184,39 @@
   </section>
 </noscript>
 <!-- SHOW-LIST:END -->
+    <div id="boardView" class="planner-view" hidden>
+      <form class="planner" id="plannerForm" aria-label="What are you looking for?" onsubmit="return false">
+        <div class="planner__field"><label for="pbDay">Day</label><select id="pbDay"></select></div>
+        <div class="planner__field"><label for="pbBudget">Budget</label><select id="pbBudget"></select></div>
+        <div class="planner__field"><label for="pbParty">Party</label><select id="pbParty"></select></div>
+        <div class="planner__field planner__field--wide">
+          <span class="planner__legend" id="willLabel">I'm willing to</span>
+          <div class="chip-group" role="group" aria-labelledby="willLabel">
+            <button type="button" class="chip" data-will="lottery" aria-pressed="true"><i class="bi bi-dice-5-fill" aria-hidden="true"></i>Enter a lottery</button>
+            <button type="button" class="chip" data-will="rush" aria-pressed="true"><i class="bi bi-lightning-fill" aria-hidden="true"></i>Rush line</button>
+            <button type="button" class="chip" data-will="standing_room" aria-pressed="true"><i class="bi bi-person-standing" aria-hidden="true"></i>Stand</button>
+            <button type="button" class="chip" data-will="promo" aria-pressed="true"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i>Use a promo code</button>
+          </div>
+        </div>
+        <div class="planner__field planner__field--wide">
+          <span class="planner__legend" id="haveLabel">I have</span>
+          <div class="chip-group" role="group" aria-labelledby="haveLabel">
+            <button type="button" class="chip" id="pbStudent" aria-pressed="false">A student ID</button>
+            <button type="button" class="chip" id="pbYouth" aria-pressed="false">I'm 30 or under</button>
+          </div>
+        </div>
+      </form>
+      <p class="board-note" id="boardNote" aria-live="polite"></p>
+      <div id="boardLanes"></div>
+    </div>
+    <div id="planView" class="planner-view" hidden>
+      <div id="planBody"></div>
+      <div class="plan-actions" id="planActions" hidden>
+        <button type="button" class="btn-plan" id="planExport"><i class="bi bi-calendar-plus" aria-hidden="true"></i>Export reminders (.ics)</button>
+        <p class="plan-actions__note" id="planMsg" aria-live="polite">Reminders go to your calendar app. Calendars can't cancel them for you, so backup reminders say "only if you didn't win".</p>
+        <p class="plan-actions__note" id="planStorage" hidden>Your browser isn't saving the plan (private mode?). It will be lost when you close this tab.</p>
+      </div>
+    </div>
     <div class="empty-msg" id="emptyMsg" style="display:none;">No shows to display right now.</div>
   </section>
   <aside class="detail" id="detail" aria-label="Show details" tabindex="-1"></aside>
