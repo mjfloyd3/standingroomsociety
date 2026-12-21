@@ -965,7 +965,7 @@ body[data-view]:not([data-view="shows"]) .et-clock { display: block; }
 .shell__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
 .planview { display: none; }
 body[data-view="plan"] .planview { display: block; }
-body[data-view="plan"] .planner, body[data-view="plan"] .boardmain { display: none; }
+body[data-view="plan"] .planner, body[data-view="plan"] .boardmain, body[data-view="plan"] .daypick { display: none; }
 
 @container shell (min-width: 760px) {
   .shell__grid { grid-template-columns: 272px minmax(0, 1fr); }
@@ -987,10 +987,16 @@ body[data-view="plan"] .planner, body[data-view="plan"] .boardmain { display: no
 /* ---------- Controls panel ---------- */
 .planner { display: grid; gap: 18px; padding: 18px; background: var(--d-panel); border: 1px solid var(--d-line); border-radius: 14px; }
 .pf { display: grid; gap: 8px; min-width: 0; }
+.pf__title--lead { margin: 0; }
 .pf__title { font-family: var(--deco); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--d-faint); }
-.daygrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
-.daygrid button { grid-column: span 4; min-width: 0; }
-.daygrid button:nth-child(-n+2) { grid-column: span 6; }
+.daypick { grid-column: 1 / -1; padding: 18px 20px 20px; background: var(--d-panel); border: 1px solid var(--d-line); border-radius: 14px; }
+.no-day .daypick { border: 2px solid var(--tape); padding: 17px 19px 19px; }
+.daypick__title { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-family: var(--display); font-weight: 400; font-size: 1.7rem; line-height: 1.1; color: var(--paper); }
+.daypick__num { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--tape); color: #fff; font-family: var(--deco); font-size: 1rem; }
+.no-day .planner { opacity: .45; }
+.daygrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+.daygrid button { min-width: 0; min-height: 64px; }
+.daygrid .day__name { font-size: 1.05rem; }
 .partygrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .daygrid button, .partygrid button, .can {
   min-height: 44px; padding: 8px 12px; font: inherit; color: var(--paper); text-align: left; cursor: pointer;

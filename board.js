@@ -12,7 +12,7 @@ const PREFS_KEY = 'srs-board-prefs-v1';
 const ANY_PRICE_STEP = 105;   // the slider's top stop means "any price"
 
 const prefs = {
-  dayOffset: 0, budget: 0, party: 1,
+  dayOffset: null, budget: 0, party: 1,
   will: { lottery: true, rush: true, standing_room: true, promo: true },
   student: false, youth: false
 };
@@ -28,7 +28,7 @@ function loadPrefs(){
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY));
     if (!saved) return;
     Object.assign(prefs, saved, { will: { ...prefs.will, ...(saved.will || {}) } });
-    if (!(prefs.dayOffset >= 0 && prefs.dayOffset <= 6)) prefs.dayOffset = 0;
+    prefs.dayOffset = null; // the day is never remembered: every visit starts by picking one
     if (!(prefs.party >= 1 && prefs.party <= 4)) prefs.party = 1;
   } catch { /* defaults */ }
 }
@@ -36,6 +36,7 @@ function savePrefs(){
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* not saved */ }
 }
 
+const hasDay = () => prefs.dayOffset != null;
 const boardDate = () => addDays(nyTodayStr(), prefs.dayOffset);
 
 // ---------- Filtering ----------
@@ -323,18 +324,26 @@ function renderBoard(){
   const summary = document.getElementById('boardSummary');
   if (!shows.length) { lanes.innerHTML = '<p class="board-empty">Loading shows…</p>'; note.textContent = ''; return; }
   const now = Date.now();
+  document.getElementById('shellGrid').classList.toggle('no-day', !hasDay());
+  if (!hasDay()) {
+    boardRows = new Map();
+    summary.innerHTML = '';
+    note.textContent = '';
+    const w = plan.filter(i => i.type === 'lottery' && i.status === 'entered');
+    lanes.innerHTML = w.length ? laneHtml('Waiting on results', 'Lotteries you entered. Mark what happened to update your plan.', w.map(i => waitRowHtml(i, now)).join(''), w.length) : '';
+    return;
+  }
   const dateStr = boardDate();
   const b = buildBoard(dateStr, now);
   boardRows = new Map([...b.enter, ...b.same].map(r => [r.key, r]));
   const waiting = plan.filter(i => i.type === 'lottery' && i.status === 'entered')
     .sort((a, c) => (a.steps.find(s => s.key === 'results')?.at ?? 9e15) - (c.steps.find(s => s.key === 'results')?.at ?? 9e15));
 
-  document.getElementById('boardKicker').textContent = `The board · ${fmtDay(dateStr)}`;
   const timed = b.enter.length + b.same.length;
-  const bits = ['All times Eastern (New York).'];
+  const bits = [];
   if (b.closed) bits.push(`${b.closed} ${b.closed === 1 ? 'way in' : 'ways in'} for ${dayWord(dateStr)} already closed.`);
   if (b.hidden) bits.push(`${b.hidden} hidden by your answers.`);
-  if (DEMO) bits.push('Sample data is on (?demo=1): rows marked "Sample data" are not real.');
+  if (DEMO) bits.push('Sample data is on: rows marked "Sample data" are not real.');
   note.textContent = bits.join(' ');
 
   const todayStr = nyTodayStr();
@@ -425,8 +434,8 @@ function renderPlan(){
   const root = document.getElementById('planBody');
   const actions = document.getElementById('planActions');
   if (!plan.length) {
-    root.innerHTML = `<p class="kicker">My plan</p><h2 class="boardtitle boardtitle--plan">Enter, wait, fall back</h2>
-      <p class="board-empty plan-empty">Your plan is empty. Add a lottery or a same-day line from the <button type="button" class="linklike" data-view="board">Board</button>.</p>`;
+    root.innerHTML = `<h2 class="boardtitle boardtitle--plan">My plan</h2>
+      <p class="board-empty plan-empty">Nothing yet. Add a lottery or a same-day line from the <button type="button" class="linklike" data-view="board">Board</button>.</p>`;
     actions.hidden = true;
     return;
   }
@@ -436,8 +445,7 @@ function renderPlan(){
   const kicker = dates.length === 1 ? `My plan for ${fmtDay(dates[0])}` : `My plan · ${fmtDay(dates[0])} to ${fmtDay(dates[dates.length - 1])}`;
   const hasBackup = plan.some(i => i.backupFor && plan.some(p => p.id === i.backupFor));
   root.innerHTML = `
-    <p class="kicker">${esc(kicker)}</p>
-    <h2 class="boardtitle boardtitle--plan">Enter, wait, fall back</h2>
+    <h2 class="boardtitle boardtitle--plan">${esc(kicker)}</h2>
     ${timelineHtml(now)}
     ${hasBackup ? `<div class="plan-note"><strong>If you win</strong> The fallback steps are marked "Not needed" and left out of the calendar file. Calendars can't remove reminders you already imported.</div>` : ''}`;
 }
@@ -504,7 +512,7 @@ function initPlanner(){
     savePrefs();
     renderBoard();
   });
-  form.addEventListener('click', (e) => {
+  document.getElementById('plannerShell').addEventListener('click', (e) => {
     const day = e.target.closest('[data-day]');
     const party = e.target.closest('[data-party]');
     const can = e.target.closest('[data-will], #pbStudent, #pbYouth');

@@ -186,12 +186,13 @@
 </noscript>
 <!-- SHOW-LIST:END -->
     <div id="plannerShell" class="shell" hidden>
-      <div class="shell__grid" id="shellGrid">
+      <div class="shell__grid no-day" id="shellGrid">
+        <section class="daypick" aria-labelledby="pfDay">
+          <h2 class="daypick__title" id="pfDay"><span class="daypick__num" aria-hidden="true">1</span>Pick a day</h2>
+          <div class="daygrid" id="pbDays" role="group" aria-labelledby="pfDay"></div>
+        </section>
         <form class="planner" id="plannerForm" aria-label="What are you looking for?" onsubmit="return false">
-          <div class="pf">
-            <span class="pf__title" id="pfDay">When do you want to go?</span>
-            <div class="daygrid" id="pbDays" role="group" aria-labelledby="pfDay"></div>
-          </div>
+          <h2 class="pf__title pf__title--lead">Narrow it down</h2>
           <div class="pf">
             <label class="pf__title" for="pbBudget">Most you'll pay</label>
             <output class="budget-out" id="pbBudgetOut" for="pbBudget"></output>
@@ -222,8 +223,6 @@
         </form>
 
         <div id="boardMain" class="boardmain">
-          <p class="kicker" id="boardKicker"></p>
-          <h2 class="boardtitle">Three clocks, three kinds of effort</h2>
           <p class="board-note" id="boardNote" aria-live="polite"></p>
           <div id="boardLanes"></div>
         </div>
