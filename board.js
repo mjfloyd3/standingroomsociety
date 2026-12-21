@@ -200,13 +200,13 @@ function rowHtml(row, now){
     ? '<span class="chip-note chip-note--open">Open now</span>'
     : '<span class="chip-note chip-note--pending">Not open yet</span>';
   const abs = row.shownAt != null
-    ? `${row.state === 'upcoming' ? 'Opens' : row.closesMs != null ? 'Closes' : 'Curtain'} ${esc(fmtWhen(row.shownAt))} ET` : '';
+    ? `${esc(fmtWhen(row.shownAt))} ET` : '';
   const entered = item && rule.type === 'lottery'
     ? `<button type="button" class="btn-plan btn-plan--quiet" data-status="entered" data-id="${esc(item.id)}" data-focus-id="e-${esc(item.id)}" aria-pressed="false">I entered</button>` : '';
   return `
     <li class="brow brow--${TYPE_META[rule.type].css}${soon ? ' brow--soon' : ''}" data-key="${esc(row.key)}">
       <div class="brow__clock">
-        <span class="brow__state">${stateChip}<span class="chip-note chip-note--soon">Under 1 hour</span></span>
+        <span class="brow__state">${stateChip}</span>
         ${countdown}
         <span class="brow__verb">${row.targetMs != null ? esc(row.verb) : 'No deadline'}</span>
         <span class="brow__abs">${abs}</span>
@@ -285,7 +285,7 @@ function laneHtml(title, note, itemsHtml, count){
     <section class="lane" aria-label="${esc(title)}">
       <div class="lane__head">
         <h3 class="group-title">${esc(title)} <span class="lane__count">${count}</span></h3>
-        <p class="lane__note">${esc(note)}</p>
+        ${note ? `<p class="lane__note">${esc(note)}</p>` : ''}
       </div>
       <ul class="board">${itemsHtml}</ul>
     </section>`;
@@ -298,7 +298,7 @@ function renderDays(){
   box.innerHTML = days.map((d, i) => {
     const [, m, dd] = d.split('-').map(Number);
     const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : weekdayOf(d);
-    return `<button type="button" data-day="${i}" aria-pressed="${prefs.dayOffset === i}"><span class="day__name">${esc(name)}</span><span class="day__date">${weekdayOf(d)} ${m}/${dd}</span></button>`;
+    return `<button type="button" data-day="${i}" aria-pressed="${prefs.dayOffset === i}"><span class="day__name">${esc(name)}</span><span class="day__date">${i < 2 ? weekdayOf(d) + ' ' : ''}${m}/${dd}</span></button>`;
   }).join('');
 }
 
@@ -330,7 +330,7 @@ function renderBoard(){
     summary.innerHTML = '';
     note.textContent = '';
     const w = plan.filter(i => i.type === 'lottery' && i.status === 'entered');
-    lanes.innerHTML = w.length ? laneHtml('Waiting on results', 'Lotteries you entered. Mark what happened to update your plan.', w.map(i => waitRowHtml(i, now)).join(''), w.length) : '';
+    lanes.innerHTML = w.length ? laneHtml('Waiting on results', '', w.map(i => waitRowHtml(i, now)).join(''), w.length) : '';
     return;
   }
   const dateStr = boardDate();
@@ -342,9 +342,9 @@ function renderBoard(){
   const timed = b.enter.length + b.same.length;
   const bits = [];
   if (b.closed) bits.push(`${b.closed} ${b.closed === 1 ? 'way in' : 'ways in'} for ${dayWord(dateStr)} already closed.`);
-  if (b.hidden) bits.push(`${b.hidden} hidden by your answers.`);
+  if (b.hidden) bits.push(`${b.hidden} hidden by your filters.`);
   if (DEMO) bits.push('Sample data is on: rows marked "Sample data" are not real.');
-  note.textContent = bits.join(' ');
+  note.innerHTML = esc(bits.join(' ')) + (b.hidden ? ' <a class="to-filters" href="#plannerForm">Change filters</a>' : '');
 
   const todayStr = nyTodayStr();
   const actionToday = [...b.enter, ...b.same].filter(r => r.targetMs != null && nyDateStr(r.targetMs) === todayStr).length;
@@ -352,18 +352,18 @@ function renderBoard(){
     ? `<strong>${timed} ${timed === 1 ? 'way' : 'ways'} in for ${esc(dayWord(dateStr))}</strong>${actionToday ? `<span>${actionToday} need action today</span>` : ''}`
     : `<strong>No timed ways in for ${esc(dayWord(dateStr))}</strong>`;
 
-  let html = laneHtml('Enter by', 'Lotteries to enter before the window closes. Sorted by deadline.', b.enter.map(r => rowHtml(r, now)).join(''), b.enter.length)
-           + laneHtml('Waiting on results', 'Lotteries you entered. Mark what happened to update your plan.', waiting.map(i => waitRowHtml(i, now)).join(''), waiting.length)
-           + laneHtml('Same day', 'Rush, standing room and promo-code tickets. Sorted by what happens next.', b.same.map(r => rowHtml(r, now)).join(''), b.same.length);
+  let html = laneHtml('Enter by', '', b.enter.map(r => rowHtml(r, now)).join(''), b.enter.length)
+           + laneHtml('Waiting on results', '', waiting.map(i => waitRowHtml(i, now)).join(''), waiting.length)
+           + laneHtml('Same day', '', b.same.map(r => rowHtml(r, now)).join(''), b.same.length);
   if (!timed && !waiting.length) {
-    html += `<p class="board-empty">Nothing with a confirmed time fits ${esc(fmtDay(dateStr))} right now.${prefs.dayOffset === 0 ? ' Try another day, or loosen your answers.' : ' Try loosening your answers.'} The offers below have no verified timing.</p>`;
+    html += `<p class="board-empty">Nothing with a confirmed time fits ${esc(fmtDay(dateStr))} right now.${prefs.dayOffset === 0 ? ' Try another day, or loosen your filters.' : ' Try loosening your filters.'} The offers below have no verified timing.</p>`;
   }
   if (b.more.length) {
     html += `
       <section class="lane lane--more" aria-label="More ways in">
         <details class="more"${timed || waiting.length ? '' : ' open'}>
           <summary class="group-title more__summary">More ways in <span class="lane__count">${b.more.length}</span></summary>
-          <p class="lane__note">Offers without verified timing, so no countdown. Check the show's site before you go.</p>
+          <p class="lane__note">No verified timing, so no countdown. Check the show's site first.</p>
           <ul class="more__list">${b.more.map(moreItemHtml).join('')}</ul>
         </details>
       </section>`;
@@ -435,7 +435,7 @@ function renderPlan(){
   const actions = document.getElementById('planActions');
   if (!plan.length) {
     root.innerHTML = `<h2 class="boardtitle boardtitle--plan">My plan</h2>
-      <p class="board-empty plan-empty">Nothing yet. Add a lottery or a same-day line from the <button type="button" class="linklike" data-view="board">Board</button>.</p>`;
+      <p class="board-empty plan-empty">Nothing yet. <button type="button" class="linklike" data-view="board">Find tickets</button> and add them here.</p>`;
     actions.hidden = true;
     return;
   }
@@ -447,7 +447,7 @@ function renderPlan(){
   root.innerHTML = `
     <h2 class="boardtitle boardtitle--plan">${esc(kicker)}</h2>
     ${timelineHtml(now)}
-    ${hasBackup ? `<div class="plan-note"><strong>If you win</strong> The fallback steps are marked "Not needed" and left out of the calendar file. Calendars can't remove reminders you already imported.</div>` : ''}`;
+    ${hasBackup ? `<div class="plan-note"><strong>If you win</strong> Fallback steps are marked "Not needed" and left out of the calendar file.</div>` : ''}`;
 }
 
 function updatePlanBadge(){
@@ -556,7 +556,7 @@ function initPlanner(){
   document.getElementById('planExport').addEventListener('click', () => {
     const n = downloadIcs();
     document.getElementById('planMsg').textContent = n
-      ? `Downloaded ${n} reminder${n === 1 ? '' : 's'}. Calendars can't cancel them for you: backup reminders say "only if you didn't win".`
+      ? `Downloaded ${n} reminder${n === 1 ? '' : 's'}. Calendars can't cancel reminders you've already imported.`
       : 'Nothing to export: every step in your plan has passed or no longer applies.';
   });
 

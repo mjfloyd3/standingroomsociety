@@ -962,6 +962,7 @@ body[data-view]:not([data-view="shows"]) .et-clock { display: block; }
 
 /* ---------- Layout: controls | board | plan ---------- */
 .shell { container: shell / inline-size; }
+.daypick { order: 0; } .boardmain { order: 1; } .planner { order: 2; } .planview { order: 3; }   /* stacked: results right after the day */
 .shell__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
 .planview { display: none; }
 body[data-view="plan"] .planview { display: block; }
@@ -969,6 +970,8 @@ body[data-view="plan"] .planner, body[data-view="plan"] .boardmain, body[data-vi
 
 @container shell (min-width: 760px) {
   .shell__grid { grid-template-columns: 272px minmax(0, 1fr); }
+  .planner, .boardmain { order: 0; }
+  .to-filters { display: none; }
   body[data-view="plan"] .shell__grid { grid-template-columns: minmax(0, 1fr); }
   .planner { position: sticky; top: 76px; }
   .cangrid { grid-template-columns: 1fr; }
@@ -1029,6 +1032,7 @@ body[data-view="plan"] .planner, body[data-view="plan"] .boardmain, body[data-vi
 /* ---------- Board column ---------- */
 .kicker { margin: 0; font-family: var(--deco); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--d-faint); }
 .boardtitle { margin: 4px 0 0; font-family: var(--display); font-weight: 400; font-size: 1.9rem; line-height: 1.15; color: var(--paper); }
+.to-filters { color: var(--paper); }
 .board-note { margin: 8px 0 0; font-family: var(--deco1); font-size: 0.82rem; color: var(--d-soft); }
 .board-empty { margin: 26px 0 8px; font-family: var(--display); font-size: 1.15rem; color: var(--d-soft); }
 .linklike { padding: 0; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid currentColor; cursor: pointer; }

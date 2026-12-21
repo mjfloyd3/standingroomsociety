@@ -51,8 +51,8 @@
   <div class="controls__inner">
     <div class="chip-group view-switch" role="group" aria-label="View">
       <button type="button" class="chip view-btn" data-view="shows" aria-pressed="true">All shows</button>
-      <button type="button" class="chip view-btn" data-view="board" aria-pressed="false"><i class="bi bi-clock-history" aria-hidden="true"></i>Board</button>
-      <button type="button" class="chip view-btn" data-view="plan" aria-pressed="false"><i class="bi bi-calendar-check" aria-hidden="true"></i>Plan<span class="plan-count" id="planCount" hidden></span></button>
+      <button type="button" class="chip view-btn" data-view="board" aria-pressed="false"><i class="bi bi-clock-history" aria-hidden="true"></i>Find tickets</button>
+      <button type="button" class="chip view-btn" data-view="plan" aria-pressed="false"><i class="bi bi-calendar-check" aria-hidden="true"></i>My plan<span class="plan-count" id="planCount" hidden></span></button>
     </div>
     <span class="controls__divider view-switch__divider" aria-hidden="true"></span>
     <span class="et-clock" id="etClock" aria-hidden="true"></span>
@@ -200,7 +200,7 @@
             <span class="budget-scale" aria-hidden="true"><span>$20</span><span>Any</span></span>
           </div>
           <div class="pf">
-            <span class="pf__title" id="pfParty">Party size</span>
+            <span class="pf__title" id="pfParty">How many tickets?</span>
             <div class="partygrid" id="pbParty" role="group" aria-labelledby="pfParty">
               <button type="button" data-party="1" aria-pressed="true">1</button>
               <button type="button" data-party="2" aria-pressed="false">2</button>
@@ -209,14 +209,19 @@
             </div>
           </div>
           <div class="pf">
-            <span class="pf__title" id="pfCan">I can&hellip;</span>
+            <span class="pf__title" id="pfCan">What are you up for?</span>
             <div class="cangrid" role="group" aria-labelledby="pfCan">
-              <button type="button" class="can can--lottery" data-will="lottery" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Plan ahead (lotteries)</button>
+              <button type="button" class="can can--lottery" data-will="lottery" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Enter a lottery</button>
               <button type="button" class="can can--rush" data-will="rush" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Wait in a rush line</button>
               <button type="button" class="can can--standing" data-will="standing_room" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Stand for the show</button>
               <button type="button" class="can can--promo" data-will="promo" aria-pressed="true"><span class="can__box" aria-hidden="true"></span>Use a promo code</button>
-              <button type="button" class="can" id="pbStudent" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>Show a student ID</button>
-              <button type="button" class="can" id="pbYouth" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>I'm 30 or under</button>
+            </div>
+          </div>
+          <div class="pf">
+            <span class="pf__title" id="pfWho">Are you&hellip;</span>
+            <div class="cangrid" role="group" aria-labelledby="pfWho">
+              <button type="button" class="can" id="pbStudent" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>A student (with ID)</button>
+              <button type="button" class="can" id="pbYouth" aria-pressed="false"><span class="can__box" aria-hidden="true"></span>30 or under</button>
             </div>
           </div>
           <div class="summary" id="boardSummary" aria-live="polite"></div>
@@ -231,7 +236,7 @@
           <div id="planBody"></div>
           <div class="plan-actions" id="planActions" hidden>
             <button type="button" class="btn-plan btn-plan--solid" id="planExport"><i class="bi bi-calendar-plus" aria-hidden="true"></i>Export reminders (.ics)</button>
-            <p class="plan-actions__note" id="planMsg" aria-live="polite">Reminders go to your calendar app. Calendars can't cancel them for you, so backup reminders say "only if you didn't win".</p>
+            <p class="plan-actions__note" id="planMsg" aria-live="polite">Calendars can't cancel reminders for you, so backup reminders say "only if you didn't win".</p>
             <p class="plan-actions__note" id="planStorage" hidden>Your browser isn't saving the plan (private mode?). It will be lost when you close this tab.</p>
           </div>
         </aside>
